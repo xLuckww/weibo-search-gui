@@ -3,63 +3,105 @@
 import copy
 import csv
 import os
+from urllib.parse import urlsplit
 
 import scrapy
 from scrapy.exceptions import DropItem
 from scrapy.pipelines.files import FilesPipeline
 from scrapy.pipelines.images import ImagesPipeline
 
+from weibo.utils import util
+
+
+CSV_HEADER = [
+    'id', 'bid', 'user_id', '用户昵称', '微博正文', '头条文章url',
+    '发布位置', '艾特用户', '话题', '转发数', '评论数', '点赞数', '发布时间',
+    '发布工具', '微博图片url', '微博视频url', 'retweet_id', 'ip', 'user_authentication',
+    '会员类型', '会员等级'
+]
+
 
 class CsvPipeline(object):
     def open_spider(self, spider):
         self.save_dir = spider.settings.get('SAVE_DIR', '.')
+        self._files = {}
+        self._existing_ids = {}
+
+    def _get_writer(self, keyword):
+        safe_kw = util.sanitize_filename(keyword)
+        base_dir = os.path.join(self.save_dir, '结果文件', safe_kw)
+        file_path = os.path.join(base_dir, safe_kw + '.csv')
+        if file_path not in self._files:
+            os.makedirs(base_dir, exist_ok=True)
+            is_first_write = not os.path.isfile(file_path) or os.path.getsize(file_path) == 0
+            seen = set()
+            if not is_first_write:
+                try:
+                    with open(file_path, 'r', encoding='utf-8-sig', newline='') as rf:
+                        reader = csv.reader(rf)
+                        next(reader, None)
+                        for row in reader:
+                            if row and row[0]:
+                                seen.add(row[0])
+                except OSError:
+                    pass
+            # 仅首次写入时使用 utf-8-sig 输出 BOM，追加写入使用 utf-8 避免文件中间出现多余 BOM
+            encoding = 'utf-8-sig' if is_first_write else 'utf-8'
+            f = open(file_path, 'a', encoding=encoding, newline='')
+            writer = csv.writer(f)
+            if is_first_write:
+                writer.writerow(CSV_HEADER)
+                f.flush()
+            self._files[file_path] = (f, writer)
+            self._existing_ids[file_path] = seen
+        f, writer = self._files[file_path]
+        return f, writer, self._existing_ids[file_path]
 
     def process_item(self, item, spider):
-        base_dir = os.path.join(self.save_dir, '结果文件', item['keyword'])
-        if not os.path.isdir(base_dir):
-            os.makedirs(base_dir)
-        file_path = os.path.join(base_dir, item['keyword'] + '.csv')
-        if not os.path.isfile(file_path):
-            is_first_write = 1
-        else:
-            is_first_write = 0
-
         if item:
-            with open(file_path, 'a', encoding='utf-8-sig', newline='') as f:
-                writer = csv.writer(f)
-                if is_first_write:
-                    header = [
-                        'id', 'bid', 'user_id', '用户昵称', '微博正文', '头条文章url',
-                        '发布位置', '艾特用户', '话题', '转发数', '评论数', '点赞数', '发布时间',
-                        '发布工具', '微博图片url', '微博视频url', 'retweet_id', 'ip', 'user_authentication',
-                        '会员类型', '会员等级'
-                    ]
-                    writer.writerow(header)
-
-                writer.writerow([
-                    item['weibo'].get('id', ''),
-                    item['weibo'].get('bid', ''),
-                    item['weibo'].get('user_id', ''),
-                    item['weibo'].get('screen_name', ''),
-                    item['weibo'].get('text', ''),
-                    item['weibo'].get('article_url', ''),
-                    item['weibo'].get('location', ''),
-                    item['weibo'].get('at_users', ''),
-                    item['weibo'].get('topics', ''),
-                    item['weibo'].get('reposts_count', ''),
-                    item['weibo'].get('comments_count', ''),
-                    item['weibo'].get('attitudes_count', ''),
-                    item['weibo'].get('created_at', ''),
-                    item['weibo'].get('source', ''),
-                    ','.join(item['weibo'].get('pics', [])),
-                    item['weibo'].get('video_url', ''),
-                    item['weibo'].get('retweet_id', ''),
-                    item['weibo'].get('ip', ''),
-                    item['weibo'].get('user_authentication', ''),
-                    item['weibo'].get('vip_type', ''),
-                    item['weibo'].get('vip_level', 0)
-                ])
+            weibo = item['weibo']
+            f, writer, seen = self._get_writer(item['keyword'])
+            weibo_id = str(weibo.get('id') or '')
+            if weibo_id and weibo_id in seen:
+                return item
+            if weibo_id:
+                seen.add(weibo_id)
+            pics = weibo.get('pics') or []
+            pics_str = ','.join(pics) if isinstance(pics, (list, tuple)) else str(pics)
+            writer.writerow([
+                weibo.get('id', ''),
+                weibo.get('bid', ''),
+                weibo.get('user_id', ''),
+                weibo.get('screen_name', ''),
+                weibo.get('text', ''),
+                weibo.get('article_url', ''),
+                weibo.get('location', ''),
+                weibo.get('at_users', ''),
+                weibo.get('topics', ''),
+                weibo.get('reposts_count', ''),
+                weibo.get('comments_count', ''),
+                weibo.get('attitudes_count', ''),
+                weibo.get('created_at', ''),
+                weibo.get('source', ''),
+                pics_str,
+                weibo.get('video_url', ''),
+                weibo.get('retweet_id', ''),
+                weibo.get('ip', ''),
+                weibo.get('user_authentication', ''),
+                weibo.get('vip_type', ''),
+                weibo.get('vip_level', 0)
+            ])
+            f.flush()
         return item
+
+    def close_spider(self, spider):
+        for f, _ in self._files.values():
+            try:
+                f.close()
+            except OSError:
+                pass
+        self._files.clear()
+        self._existing_ids.clear()
 
 class SQLitePipeline(object):
     def open_spider(self, spider):
@@ -100,11 +142,15 @@ class SQLitePipeline(object):
             self.conn.commit()
         except Exception as e:
             print(f"SQLite数据库创建失败: {e}")
-            spider.sqlite_error = True
+            spider.sqlite3_error = True
+            self.conn = None
 
     def process_item(self, item, spider):
+        if not getattr(self, 'conn', None):
+            return item
         data = dict(item['weibo'])
-        data['pics'] = ','.join(data['pics'])
+        pics = data.get('pics') or []
+        data['pics'] = ','.join(pics) if isinstance(pics, (list, tuple)) else str(pics)
         keys = ', '.join(data.keys())
         placeholders = ', '.join(['?'] * len(data))
         sql = f"""INSERT OR REPLACE INTO weibo ({keys})
@@ -114,58 +160,53 @@ class SQLitePipeline(object):
             self.conn.commit()
         except Exception as e:
             print(f"SQLite保存出错: {e}")
-            spider.sqlite_error = True
+            spider.sqlite3_error = True
             self.conn.rollback()
+        return item
 
     def close_spider(self, spider):
-        self.conn.close()
+        if getattr(self, 'conn', None):
+            self.conn.close()
 
 class MyImagesPipeline(ImagesPipeline):
     def get_media_requests(self, item, info):
-        if len(item['weibo']['pics']) == 1:
-            yield scrapy.Request(item['weibo']['pics'][0],
+        pics = item['weibo'].get('pics') or []
+        if isinstance(pics, str):
+            pics = [p for p in pics.split(',') if p]
+        if len(pics) == 1:
+            yield scrapy.Request(pics[0],
                                  meta={
                                      'item': item,
                                      'sign': ''
                                  })
         else:
-            sign = 0
-            for image_url in item['weibo']['pics']:
+            for sign, image_url in enumerate(pics):
                 yield scrapy.Request(image_url,
                                      meta={
                                          'item': item,
                                          'sign': '-' + str(sign)
                                      })
-                sign += 1
 
-    def file_path(self, request, response=None, info=None):
-        image_url = request.url
-        item = request.meta['item']
-        sign = request.meta['sign']
-        save_dir = self.crawler.settings.get('SAVE_DIR', '.')
-        base_dir = os.path.join(save_dir, '结果文件', item['keyword'], 'images')
-        if not os.path.isdir(base_dir):
-            os.makedirs(base_dir)
-        image_suffix = image_url[image_url.rfind('.'):]
-        file_path = base_dir + os.sep + item['weibo'][
-            'id'] + sign + image_suffix
-        return file_path
+    def file_path(self, request, response=None, info=None, *, item=None):
+        item = item or request.meta['item']
+        sign = request.meta.get('sign', '')
+        safe_kw = util.sanitize_filename(item['keyword'])
+        _, ext = os.path.splitext(urlsplit(request.url).path)
+        if not ext or len(ext) > 10:
+            ext = '.jpg'
+        return f"结果文件/{safe_kw}/images/{item['weibo']['id']}{sign}{ext}"
 
 
 class MyVideoPipeline(FilesPipeline):
     def get_media_requests(self, item, info):
-        if item['weibo']['video_url']:
-            yield scrapy.Request(item['weibo']['video_url'],
-                                 meta={'item': item})
+        video_url = item['weibo'].get('video_url')
+        if video_url:
+            yield scrapy.Request(video_url, meta={'item': item})
 
-    def file_path(self, request, response=None, info=None):
-        item = request.meta['item']
-        save_dir = self.crawler.settings.get('SAVE_DIR', '.')
-        base_dir = os.path.join(save_dir, '结果文件', item['keyword'], 'videos')
-        if not os.path.isdir(base_dir):
-            os.makedirs(base_dir)
-        file_path = base_dir + os.sep + item['weibo']['id'] + '.mp4'
-        return file_path
+    def file_path(self, request, response=None, info=None, *, item=None):
+        item = item or request.meta['item']
+        safe_kw = util.sanitize_filename(item['keyword'])
+        return f"结果文件/{safe_kw}/videos/{item['weibo']['id']}.mp4"
 
 
 class MongoPipeline(object):
@@ -289,7 +330,7 @@ class DuplicatesPipeline(object):
 
     def process_item(self, item, spider):
         if item['weibo']['id'] in self.ids_seen:
-            raise DropItem("过滤重复微博: %s" % item)
+            raise DropItem("过滤重复微博: %s" % item['weibo']['id'])
         else:
             self.ids_seen.add(item['weibo']['id'])
             return item

@@ -1,7 +1,25 @@
+import re
 import sys
 from datetime import datetime, timedelta
 
 from weibo.utils.region import region_dict
+
+_INVALID_FILENAME_RE = re.compile(r'[\\/:*?"<>|\x00-\x1f]+')
+_WINDOWS_RESERVED_NAMES = {
+    'CON', 'PRN', 'AUX', 'NUL',
+    *(f'COM{i}' for i in range(1, 10)),
+    *(f'LPT{i}' for i in range(1, 10)),
+}
+
+
+def sanitize_filename(name, default='_'):
+    """清理文件名/目录名中的非法字符，兼容 macOS/Linux/Windows"""
+    cleaned = _INVALID_FILENAME_RE.sub('_', str(name or '')).strip(' .')
+    if not cleaned:
+        return default
+    if cleaned.upper() in _WINDOWS_RESERVED_NAMES:
+        cleaned += '_'
+    return cleaned
 
 
 def convert_weibo_type(weibo_type):

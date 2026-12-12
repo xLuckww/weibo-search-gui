@@ -9,11 +9,11 @@ import sys
 import shutil
 import subprocess
 
-PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
+from build_common import PROJECT_DIR, APP_NAME, pyinstaller_args
+
 DIST_DIR = os.path.join(PROJECT_DIR, 'dist')
 BUILD_DIR = os.path.join(PROJECT_DIR, 'build')
 SPEC_FILE = os.path.join(PROJECT_DIR, '微博搜索爬虫.spec')
-APP_NAME = '微博搜索爬虫'
 
 
 def clean():
@@ -27,31 +27,11 @@ def clean():
 def build():
     cmd = [
         sys.executable, '-m', 'PyInstaller',
-        '--noconfirm',
-        '--onefile',
         '--windowed',
-        '--name', APP_NAME,
-        # 收集完整包
-        '--collect-all', 'scrapy',
-        '--collect-all', 'twisted',
-        '--collect-all', 'lxml',
-        '--collect-all', 'w3lib',
-        '--collect-all', 'cssselect',
-        '--collect-all', 'parsel',
-        '--collect-all', 'PyQt5',
-        # project modules
-        '--hidden-import', 'weibo',
-        '--hidden-import', 'weibo.spiders',
-        '--hidden-import', 'weibo.spiders.search',
-        '--hidden-import', 'weibo.pipelines',
-        '--hidden-import', 'weibo.items',
-        '--hidden-import', 'weibo.settings',
-        '--hidden-import', 'weibo.utils',
-        '--hidden-import', 'weibo.utils.util',
-        '--hidden-import', 'weibo.utils.region',
-        # data files
-        '--add-data', f'{os.path.join(PROJECT_DIR, "weibo")}:weibo',
-        '--add-data', f'{os.path.join(PROJECT_DIR, "scrapy.cfg")}:.',
+        # bundle identifier 必须是 ASCII：默认会用中文 App 名，导致 Metal 着色器缓存路径损坏、界面一片空白
+        '--osx-bundle-identifier', 'com.xluckww.weibo-search-gui',
+        '--icon', os.path.join(PROJECT_DIR, 'weibo_gui', 'assets', 'icon.icns'),
+        *pyinstaller_args(),
         os.path.join(PROJECT_DIR, 'gui.py'),
     ]
 

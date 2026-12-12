@@ -6,6 +6,11 @@ weibo/settings.py
 weibo/gui_settings.py
 .gui_config.json
 .gui_settings.json
+app/
+/settings.json
+/data.db
+/data.db-*
+结果文件/
 build/
 dist/
 *.spec

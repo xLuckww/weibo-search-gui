@@ -1,32 +1,75 @@
-name: Build Windows EXE
+name: Build
 
 on:
   push:
-    branches: [ main ]
+    branches: [ master ]
   workflow_dispatch:
 
 jobs:
-  build:
+  build-windows:
     runs-on: windows-latest
+    env:
+      QT_QPA_PLATFORM: offscreen
     steps:
       - uses: actions/checkout@v4
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: '3.12'
 
       - name: Install dependencies
         run: |
           pip install -r requirements.txt
-          pip install scrapy pyinstaller
+          pip install pyinstaller
+
+      - name: Run tests
+        run: python -m unittest discover -s tests -t .
 
       - name: Build EXE
         run: python build_exe.py
 
+      # 文件夹模式，整个文件夹压缩后分发
+      - name: Zip
+        run: Compress-Archive -Path "dist/微博搜索爬虫" -DestinationPath "dist/微博搜索爬虫-Windows.zip"
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: 微博搜索爬虫
-          path: dist/
+          name: 微博搜索爬虫-Windows
+          path: dist/微博搜索爬虫-Windows.zip
+          retention-days: 30
+
+  build-macos:
+    runs-on: macos-latest
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt
+          pip install pyinstaller
+
+      - name: Run tests
+        run: python -m unittest discover -s tests -t .
+
+      - name: Build APP
+        run: python build_mac.py
+
+      # .app 内含符号链接，直接上传目录会损坏，先用 ditto 打包
+      - name: Zip APP
+        run: ditto -c -k --keepParent "dist/微博搜索爬虫.app" "dist/微博搜索爬虫-macOS.zip"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: 微博搜索爬虫-macOS
+          path: dist/微博搜索爬虫-macOS.zip
           retention-days: 30

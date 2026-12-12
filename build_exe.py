@@ -9,11 +9,12 @@ import sys
 import shutil
 import subprocess
 
-PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
+from build_common import PROJECT_DIR, APP_NAME, pyinstaller_args
+
 DIST_DIR = os.path.join(PROJECT_DIR, 'dist')
 BUILD_DIR = os.path.join(PROJECT_DIR, 'build')
-SPEC_FILE = os.path.join(PROJECT_DIR, 'weibo_search_gui.spec')
-EXE_NAME = '微博搜索爬虫'
+EXE_NAME = APP_NAME
+SPEC_FILE = os.path.join(PROJECT_DIR, EXE_NAME + '.spec')
 
 def clean():
     for d in [DIST_DIR, BUILD_DIR]:
@@ -25,33 +26,9 @@ def clean():
 def build():
     cmd = [
         sys.executable, '-m', 'PyInstaller',
-        '--noconfirm',
-        '--onefile',
         '--windowed',
-        '--name', EXE_NAME,
-        # 收集完整包（含子模块、数据文件、元数据）
-        '--collect-all', 'scrapy',
-        '--collect-all', 'twisted',
-        '--collect-all', 'lxml',
-        '--collect-all', 'w3lib',
-        '--collect-all', 'cssselect',
-        '--collect-all', 'parsel',
-        '--collect-all', 'PyQt5',
-        # project modules
-        '--hidden-import', 'weibo',
-        '--hidden-import', 'weibo.spiders',
-        '--hidden-import', 'weibo.spiders.search',
-        '--hidden-import', 'weibo.pipelines',
-        '--hidden-import', 'weibo.items',
-        '--hidden-import', 'weibo.settings',
-        '--hidden-import', 'weibo.utils',
-        '--hidden-import', 'weibo.utils.util',
-        '--hidden-import', 'weibo.utils.region',
-        # data files
-        '--add-data', f'{os.path.join(PROJECT_DIR, "weibo")}:weibo',
-        '--add-data', f'{os.path.join(PROJECT_DIR, "scrapy.cfg")}:.',
-        # icon (optional)
-        # '--icon', 'icon.ico',
+        '--icon', os.path.join(PROJECT_DIR, 'weibo_gui', 'assets', 'icon.ico'),
+        *pyinstaller_args(),
         os.path.join(PROJECT_DIR, 'gui.py'),
     ]
 
@@ -60,9 +37,8 @@ def build():
     print('=' * 60)
     result = subprocess.run(cmd, cwd=PROJECT_DIR)
     if result.returncode == 0:
-        exe_path = os.path.join(DIST_DIR, EXE_NAME)
-        if sys.platform == 'win32':
-            exe_path += '.exe'
+        # 文件夹模式：分发时把整个文件夹压缩成 zip
+        exe_path = os.path.join(DIST_DIR, EXE_NAME, EXE_NAME + '.exe')
         print()
         print('=' * 60)
         print(f'打包成功! 生成文件:')
