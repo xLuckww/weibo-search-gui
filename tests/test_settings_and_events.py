@@ -69,7 +69,7 @@ class CrawlSettingsTest(unittest.TestCase):
         self.assertEqual(built['DEFAULT_REQUEST_HEADERS']['cookie'], 'c')
         self.assertIn('weibo.pipelines.MyImagesPipeline', built['ITEM_PIPELINES'])
         self.assertNotIn('weibo.pipelines.MyVideoPipeline', built['ITEM_PIPELINES'])
-        self.assertEqual((built['GUI_RUN_ID'], built['SAVE_DIR']), (7, '/tmp/x'))
+        self.assertEqual((built['GUI_RUN_ID'], built['SAVE_DIR']), (7, os.path.abspath('/tmp/x')))
 
     def test_task_name(self):
         self.assertEqual(crawl_settings.default_task_name(['a']), 'a')

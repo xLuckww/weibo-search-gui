@@ -91,7 +91,7 @@ class SearchSpider(scrapy.Spider):
     def _on_item_scraped(self, item, response=None, spider=None):
         self.result_count += 1
         if self.limit_result > 0 and self.result_count >= self.limit_result:
-            print(f'已达到爬取结果数量限制：{self.limit_result}条，停止爬取')
+            self.logger.info('已达到爬取结果数量限制：%s条，停止爬取', self.limit_result)
             if getattr(self, 'crawler', None) and self.crawler.engine:
                 self.crawler.engine.close_spider(self, 'limit_reached')
 
@@ -103,7 +103,7 @@ class SearchSpider(scrapy.Spider):
     def check_limit(self):
         """检查是否达到爬取结果数量限制"""
         if self.limit_result > 0 and self.result_count >= self.limit_result:
-            print(f'已达到爬取结果数量限制：{self.limit_result}条，停止爬取')
+            self.logger.info('已达到爬取结果数量限制：%s条，停止爬取', self.limit_result)
             raise CloseSpider('limit_reached')
         return False
 
@@ -159,19 +159,19 @@ class SearchSpider(scrapy.Spider):
     def check_environment(self):
         """判断配置要求的软件是否已安装"""
         if self.pymongo_error:
-            print('系统中可能没有安装pymongo库，请先运行 pip install pymongo ，再运行程序')
+            self.logger.error('系统中可能没有安装pymongo库，请先运行 pip install pymongo ，再运行程序')
             raise CloseSpider('environment_error')
         if self.mongo_error:
-            print('系统中可能没有安装或启动MongoDB数据库，请先根据系统环境安装或启动MongoDB，再运行程序')
+            self.logger.error('系统中可能没有安装或启动MongoDB数据库，请先根据系统环境安装或启动MongoDB，再运行程序')
             raise CloseSpider('environment_error')
         if self.pymysql_error:
-            print('系统中可能没有安装pymysql库，请先运行 pip install pymysql ，再运行程序')
+            self.logger.error('系统中可能没有安装pymysql库，请先运行 pip install pymysql ，再运行程序')
             raise CloseSpider('environment_error')
         if self.mysql_error:
-            print('系统中可能没有安装或正确配置MySQL数据库，请先根据系统环境安装或配置MySQL，再运行程序')
+            self.logger.error('系统中可能没有安装或正确配置MySQL数据库，请先根据系统环境安装或配置MySQL，再运行程序')
             raise CloseSpider('environment_error')
         if self.sqlite3_error:
-            print('系统中可能没有安装或正确配置SQLite3数据库，请先根据系统环境安装或配置SQLite3，再运行程序')
+            self.logger.error('系统中可能没有安装或正确配置SQLite3数据库，请先根据系统环境安装或配置SQLite3，再运行程序')
             raise CloseSpider('environment_error')
 
     def check_login(self, response):
@@ -184,7 +184,7 @@ class SearchSpider(scrapy.Spider):
             or 'visitor/visitor' in url
             or 'Sina Visitor System' in text
         ):
-            print('Cookie 无效或已过期，请重新获取 Cookie 后再运行')
+            self.logger.warning('Cookie 无效或已过期，请重新获取 Cookie 后再运行')
             raise CloseSpider('cookie_invalid')
 
         has_cards = bool(response.xpath("//div[@class='card-wrap']"))
@@ -216,7 +216,7 @@ class SearchSpider(scrapy.Spider):
             return
         is_empty = bool(response.xpath('//div[contains(@class, "card-no-result")]'))
         if is_empty:
-            print('当前页面搜索结果为空')
+            self.logger.info('当前页面搜索结果为空')
             return
         page_count = len(response.xpath('//ul[@class="s-scroll"]/li'))
         if page_count < self.further_threshold:
@@ -339,7 +339,7 @@ class SearchSpider(scrapy.Spider):
         self.check_login(response)
         is_empty = bool(response.xpath('//div[contains(@class, "card-no-result")]'))
         if is_empty:
-            print('当前页面搜索结果为空')
+            self.logger.info('当前页面搜索结果为空')
             return
         yield from self._consume_page(response, response.meta.get('keyword'))
 
@@ -671,7 +671,7 @@ class SearchSpider(scrapy.Spider):
 
         avator = sel.xpath("div[@class='card']/div[@class='card-feed']/div[@class='avator']")
         weibo['user_authentication'] = self._extract_user_auth(avator)
-        print('已获取微博 %s（%s）' % (weibo['id'], weibo['created_at']))
+        self.logger.info('已获取微博 %s（%s）', weibo['id'], weibo['created_at'])
 
         if self.fetch_ip and bid:
             outputs.append(
